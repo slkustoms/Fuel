@@ -85,7 +85,7 @@ svg text{fill:var(--mute);font-size:11px}
 <!-- ADD -->
 <section id="v-add" class="hide">
   <div class="tabs" id="addTabs">
-    <button data-t="scan" class="on">Scan</button><button data-t="search">Search</button><button data-t="mine">My foods</button><button data-t="manual">Manual</button>
+    <button data-t="scan" class="on">Scan</button><button data-t="search">Search</button><button data-t="common">Drinks &amp; basics</button><button data-t="mine">My foods</button><button data-t="manual">Manual</button>
   </div>
   <div class="card" id="a-scan">
     <video id="vid" playsinline muted class="hide"></video>
@@ -99,6 +99,7 @@ svg text{fill:var(--mute);font-size:11px}
     <div class="row"><input id="q" placeholder="e.g. Warburtons crumpets"><button id="qGo">Go</button></div>
     <div class="list" id="results" style="margin-top:8px"></div>
   </div>
+  <div class="card hide" id="a-common"><label for="cq">Filter</label><input id="cq" placeholder="e.g. wine, latte, rice"><div class="list" id="common" style="margin-top:8px"></div></div>
   <div class="card hide" id="a-mine"><div class="list" id="mine"></div></div>
   <div class="card hide" id="a-manual">
     <label for="mName">Name</label><input id="mName">
@@ -235,7 +236,7 @@ function renderToday(){
   $('macroTxt').textContent=`Carbs ${r0(c)} g · Fat ${r0(f)} g`;
   const meals=['Breakfast','Lunch','Dinner','Snacks'];
   const sorted=es.slice().sort((a,b)=>meals.indexOf(a.meal)-meals.indexOf(b.meal));
-  $('entries').innerHTML=sorted.length?sorted.map(e=>`<div><span class="n">${esc(e.name)}<br><span class="mute">${esc(e.meal)} · ${r0(e.grams)} g · ${r0(e.p)} g protein</span></span><b>${r0(e.kcal)}</b><button class="x" data-del="${e.id}" aria-label="Delete">✕</button></div>`).join(''):'<p class="mute">Nothing logged yet.</p>';
+  $('entries').innerHTML=sorted.length?sorted.map(e=>`<div><span class="n">${esc(e.name)}<br><span class="mute">${esc(e.meal)} · ${r0(e.grams)} ${e.u||'g'} · ${r0(e.p)} g protein</span></span><b>${r0(e.kcal)}</b><button class="x" data-del="${e.id}" aria-label="Delete">✕</button></div>`).join(''):'<p class="mute">Nothing logged yet.</p>';
   $('advice').innerHTML=advice(k,p,tgt,xs);
 }
 function exEstimate(){
@@ -352,22 +353,56 @@ async function lookupCode(code){
     else{$('scanMsg').textContent=`${code} isn't in Open Food Facts (or has no calories). Enter it from the label in Manual — it'll be remembered next time.`;manualCode=code;setTab('manual')}
   }catch(e){$('scanMsg').textContent='Lookup failed — check signal and try again.'}
 }
+/* Built-in common foods & drinks, per 100 g or 100 ml (typical UK values).
+   [name, kcal, protein, carbs, fat, serving, ml?, quick amounts] */
+const COMMON=[
+ ['Red wine',85,0.1,2.6,0,175,1,[125,175,250]],['White wine (dry)',82,0.1,2.6,0,175,1,[125,175,250]],['Rosé wine',80,0.1,3.8,0,175,1,[125,175,250]],
+ ['Prosecco / Champagne',76,0.3,1.5,0,125,1,[125,200]],['Lager (4%)',41,0.3,3.1,0,568,1,[330,440,568]],['Lager, premium (5%)',46,0.4,3.6,0,568,1,[330,440,568]],
+ ['Ale / bitter',35,0.3,2.2,0,568,1,[330,500,568]],['Guinness / stout',35,0.3,3,0,568,1,[440,568]],['Cider (4.5%)',45,0,4,0,568,1,[330,500,568]],
+ ['Gin / vodka / whisky / rum (40%)',222,0,0,0,25,1,[25,35,50]],['Tonic water',37,0,9,0,150,1,[150,200]],['Slimline tonic',1,0,0.2,0,150,1,[150,200]],
+ ['Cola',42,0,10.6,0,330,1,[330,500]],['Diet / zero cola',0.4,0,0,0,330,1,[330,500]],['Orange juice',45,0.7,10,0.1,200,1,[150,200,250]],
+ ['Energy drink',45,0,11,0,250,1,[250,500]],['Energy drink, sugar-free',3,0,0.5,0,250,1,[250,500]],['Sports drink',25,0,6,0,500,1,[500]],
+ ['Black coffee / americano',2,0.1,0,0,250,1,[250,350]],['Tea with semi-skimmed milk',6,0.5,0.7,0.2,250,1,[250]],
+ ['Latte (semi-skimmed)',50,3.3,4.8,1.8,350,1,[250,350,450]],['Cappuccino (semi-skimmed)',40,2.6,3.8,1.4,300,1,[250,300,400]],
+ ['Flat white (semi-skimmed)',50,3.3,4.8,1.8,220,1,[220]],['Hot chocolate',75,2.8,11,2.2,300,1,[250,300]],
+ ['Semi-skimmed milk',47,3.6,4.8,1.7,200,1,[100,200,300]],
+ ['Banana',89,1.1,22.8,0.3,120,0,[100,120,150]],['Apple',52,0.3,13.8,0.2,150,0,[120,150,180]],['Orange',47,0.9,11.8,0.1,140,0,[140]],
+ ['Blueberries',57,0.7,14.5,0.3,80,0,[80,125]],['Chicken breast, cooked',165,31,0,3.6,150,0,[100,150,200]],
+ ['Beef steak, sirloin, grilled',190,29,0,8,200,0,[150,200,250]],['Beef mince 5%, cooked',170,26,0,7,125,0,[100,125,150]],
+ ['Salmon fillet, cooked',206,22,0,13,130,0,[110,130]],['Tuna, tinned in water',110,25,0,1,110,0,[110]],['Egg, large',143,12.6,0.7,9.9,58,0,[58,116,174]],
+ ['White rice, cooked',130,2.7,28,0.3,180,0,[150,180,250]],['Pasta, cooked',158,5.8,31,0.9,200,0,[150,200,250]],
+ ['Potato, boiled',77,2,17,0.1,200,0,[150,200,300]],['Sweet potato, baked',90,2,21,0.2,200,0,[150,200]],
+ ['Broccoli',35,2.4,7,0.4,80,0,[80,120]],['Mixed veg, frozen',50,2.8,7,0.5,80,0,[80,150]],['Salad leaves',17,1.2,3,0.2,50,0,[50]],
+ ['Avocado',160,2,8.5,14.7,70,0,[70,140]],['Butter',717,0.9,0.1,81,10,0,[5,10,20]],['Olive / vegetable oil',884,0,0,100,14,0,[5,14,28]],
+ ['Cheddar cheese',416,25,0.1,34.9,30,0,[20,30,50]],['Greek yoghurt 0%',57,10,3.6,0.2,170,0,[100,170]]
+].map(([name,kcal,p,c,f,serv,ml,q])=>({key:'g'+name.toLowerCase().replace(/[^a-z0-9]+/g,'-'),name,kcal,p,c,f,serv,ml:!!ml,q}));
+function commonMatch(q){const w=q.toLowerCase().split(/\s+/).filter(Boolean);return COMMON.filter(f=>w.every(x=>f.name.toLowerCase().includes(x)))}
+const per=f=>f.ml?'100 ml':'100 g';
+const rowHtml=(f,attr)=>`<div><span class="n">${esc(f.name)}<br><span class="mute">${r0(f.kcal)} kcal · ${f.p.toFixed(1)} g protein per ${per(f)}</span></span><button class="x" ${attr}>Add</button></div>`;
 async function search(q){
   q=q.trim();if(!q)return;
-  $('results').innerHTML='<p class="mute">Searching…</p>';
+  const local=commonMatch(q);lastLocal=local;
+  const head=local.length?`<p class="mute" style="margin:0"><b>Common</b></p>${local.map((f,i)=>rowHtml(f,`data-loc="${i}"`)).join('')}<p class="mute" style="margin:8px 0 0"><b>Open Food Facts</b></p>`:'';
+  $('results').innerHTML=head+'<p class="mute">Searching…</p>';
   try{
     const r=await fetch(`${OFF}/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${FIELDS}`);
     const j=await r.json();
     lastResults=(j.products||[]).map(p=>fromOFF(p)).filter(Boolean);
-    $('results').innerHTML=lastResults.length?lastResults.map((f,i)=>`<div><span class="n">${esc(f.name)}<br><span class="mute">${r0(f.kcal)} kcal · ${f.p.toFixed(1)} g protein per 100 g</span></span><button class="x" data-res="${i}">Add</button></div>`).join(''):'<p class="mute">No matches. Try fewer words, or the brand name.</p>';
-  }catch(e){$('results').innerHTML='<p class="mute">Search failed — Open Food Facts can be slow; try again.</p>'}
+    $('results').innerHTML=head+(lastResults.length?lastResults.map((f,i)=>rowHtml(f,`data-res="${i}"`)).join(''):'<p class="mute">No packaged matches. Try fewer words, or the brand name.</p>');
+  }catch(e){$('results').innerHTML=head+'<p class="mute">Open Food Facts search failed — it can be slow; try again.</p>'}
+}
+let lastLocal=[];
+function renderCommon(){
+  const fq=($('cq').value||'').trim(),list=fq?commonMatch(fq):COMMON;
+  const grp=(t,xs)=>xs.length?`<p class="mute" style="margin:8px 0 0"><b>${t}</b></p>`+xs.map(f=>rowHtml(f,`data-com="${esc(f.key)}"`)).join(''):'';
+  $('common').innerHTML=(grp('Drinks',list.filter(f=>f.ml))+grp('Foods',list.filter(f=>!f.ml)))||'<p class="mute">Nothing matches — try Search for packaged products.</p>';
 }
 let lastResults=[],manualCode=null;
 
 /* ---------- my foods ---------- */
 function renderMine(){
   const fs=Object.values(S.foods).sort((a,b)=>(b.used||0)-(a.used||0)).slice(0,60);
-  $('mine').innerHTML=fs.length?fs.map(f=>`<div><span class="n">${esc(f.name)}<br><span class="mute">${r0(f.kcal)} kcal / 100 g${f.serv?` · serving ${r0(f.serv)} g`:''}</span></span><button class="x" data-mine="${esc(f.key)}">Add</button></div>`).join(''):'<p class="mute">Foods you log appear here for quick re-use.</p>';
+  $('mine').innerHTML=fs.length?fs.map(f=>`<div><span class="n">${esc(f.name)}<br><span class="mute">${r0(f.kcal)} kcal / ${per(f)}${f.serv?` · serving ${r0(f.serv)} ${f.ml?'ml':'g'}`:''}</span></span><button class="x" data-mine="${esc(f.key)}">Add</button></div>`).join(''):'<p class="mute">Foods you log appear here for quick re-use.</p>';
 }
 
 /* ---------- portion ---------- */
@@ -376,11 +411,12 @@ function openPortion(f){
   cur=f;stopScan();
   $('portion').classList.remove('hide');
   $('pName').textContent=f.name;
-  $('pPer').textContent=`Per 100 g: ${r0(f.kcal)} kcal · P ${f.p.toFixed(1)} · C ${f.c.toFixed(1)} · F ${f.f.toFixed(1)}`;
+  $('pPer').textContent=`Per ${per(f)}: ${r0(f.kcal)} kcal · P ${f.p.toFixed(1)} · C ${f.c.toFixed(1)} · F ${f.f.toFixed(1)}`;
   const last=f.lastG||f.serv||100;$('pG').value=r0(last);
   const h=new Date().getHours();$('pMeal').value=h<11?'Breakfast':h<15?'Lunch':h<20?'Dinner':'Snacks';
-  const q=[...new Set([f.serv,f.lastG,50,100,150,200].filter(Boolean).map(r0))];
-  $('pQuick').innerHTML=q.map(g=>`<button data-g="${g}">${g} g${g===r0(f.serv||0)?' (serving)':''}</button>`).join('');
+  const u=f.ml?'ml':'g';
+  const q=[...new Set([f.lastG,...(f.q||[f.serv,50,100,150,200])].filter(Boolean).map(r0))];
+  $('pQuick').innerHTML=q.map(g=>`<button data-g="${g}">${g} ${u}${g===r0(f.serv||0)?' (serving)':''}</button>`).join('');
   calcPortion();
   $('portion').scrollIntoView({behavior:'smooth'});
 }
@@ -388,9 +424,9 @@ function calcPortion(){if(!cur)return;const g=num($('pG').value);$('pCalc').text
 function addEntry(){
   const g=num($('pG').value);if(!cur||g<=0)return;
   const m=g/100;
-  S.entries.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:day,meal:$('pMeal').value,name:cur.name,grams:g,kcal:cur.kcal*m,p:cur.p*m,c:cur.c*m,f:cur.f*m,t:Date.now()});
-  const {key,code,name,kcal,p,c,f,serv,servTxt}=cur;
-  S.foods[key]={key,code,name,kcal,p,c,f,serv,servTxt,lastG:g,used:Date.now()};
+  S.entries.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),date:day,meal:$('pMeal').value,name:cur.name,grams:g,u:cur.ml?'ml':'g',kcal:cur.kcal*m,p:cur.p*m,c:cur.c*m,f:cur.f*m,t:Date.now()});
+  const {key,code,name,kcal,p,c,f,serv,servTxt,ml,q}=cur;
+  S.foods[key]={key,code,name,kcal,p,c,f,serv,servTxt,ml,q,lastG:g,used:Date.now()};
   save();cur=null;$('portion').classList.add('hide');toast('Logged');show('today');
 }
 
@@ -414,9 +450,9 @@ function stopScan(){clearTimeout(raf);if(stream){stream.getTracks().forEach(t=>t
 
 function setTab(t){
   document.querySelectorAll('#addTabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  for(const x of['scan','search','mine','manual'])$('a-'+x).classList.toggle('hide',x!==t);
+  for(const x of['scan','search','common','mine','manual'])$('a-'+x).classList.toggle('hide',x!==t);
   if(t!=='scan')stopScan();
-  if(t==='mine')renderMine();
+  if(t==='mine')renderMine();if(t==='common')renderCommon();
 }
 
 /* ---------- events ---------- */
@@ -427,6 +463,8 @@ document.addEventListener('click',e=>{
   else if(b.dataset.exdel){S.ex=S.ex.filter(x=>x.id!==b.dataset.exdel);save();render()}
   else if(b.dataset.del){S.entries=S.entries.filter(x=>x.id!==b.dataset.del);save();render()}
   else if(b.dataset.res)openPortion(lastResults[+b.dataset.res]);
+  else if(b.dataset.loc)openPortion(lastLocal[+b.dataset.loc]);
+  else if(b.dataset.com)openPortion(S.foods[b.dataset.com]||COMMON.find(f=>f.key===b.dataset.com));
   else if(b.dataset.mine)openPortion(S.foods[b.dataset.mine]);
   else if(b.dataset.g){$('pG').value=b.dataset.g;calcPortion()}
   else if(b.id==='applyT'){S.targets.kcal=+b.dataset.k;save();toast('Target updated');render()}
@@ -439,6 +477,7 @@ $('codeGo').onclick=()=>lookupCode($('code').value);
 $('qGo').onclick=()=>search($('q').value);
 $('q').addEventListener('keydown',e=>{if(e.key==='Enter')search($('q').value)});
 $('pG').addEventListener('input',calcPortion);
+$('cq').addEventListener('input',renderCommon);
 $('pAdd').onclick=addEntry;
 $('pCancel').onclick=()=>{cur=null;$('portion').classList.add('hide')};
 $('mGo').onclick=()=>{
